@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 
@@ -5,10 +6,15 @@ import cv2
 import numpy as np
 import requests
 import torch
+from dotenv import load_dotenv
 from facenet_pytorch import MTCNN, InceptionResnetV1
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify
 from sklearn.metrics.pairwise import cosine_similarity
 from torchvision import transforms
+
+load_dotenv()
+
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:3000")
 
 app = Flask(__name__)
 
@@ -41,20 +47,16 @@ def get_embedding(img):
 
 
 def fetch_known_faces():
-    ng_rok = "https://b354802f8e34.ngrok-free.app/"
-    url = (
-        "https://b354802f8e34.ngrok-free.app/api/auth/students"  # Node server endpoint
-    )
-    response = requests.get("https://b354802f8e34.ngrok-free.app/api/auth/students")
+    url = f"{BACKEND_URL}/api/auth/students"
+    response = requests.get(url)
     faces_data = response.json()
     print(faces_data)
     known_faces = {}
     for face in faces_data["students"]:
         name = face["name"]
         college_id = face["collageid"]
-        img_url = ng_rok + face["profilePic"]
+        img_url = f"{BACKEND_URL}/{face['profilePic']}"
 
-        # If path has localhost, replace with ngrok/public domain if needed
         img_resp = requests.get(img_url)
         img_array = np.frombuffer(img_resp.content, np.uint8)
         img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
@@ -72,7 +74,6 @@ def recognition_loop():
 
     known_faces = fetch_known_faces()
 
-    # Initialize attendance dictionary
     attendance = {
         (name, cid): {"total_time": 0, "last_seen": None}
         for (name, cid) in known_faces.keys()
@@ -88,7 +89,6 @@ def recognition_loop():
 
         now = time.time()
 
-        # Run detection every 5 seconds
         if now - last_check >= 5:
             last_check = now
 
@@ -171,7 +171,6 @@ def stop_system():
     global running, attendance
     running = False
 
-    # Prepare attendance summary
     report = []
     for (name, cid), data in attendance.items():
         minutes = data["total_time"] / 60
